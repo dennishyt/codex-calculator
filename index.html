@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Web Calculator</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(160deg, #eef2ff, #dbeafe);
+      }
+
+      .calculator {
+        width: min(92vw, 360px);
+        background: #0f172a;
+        border-radius: 20px;
+        padding: 16px;
+        box-shadow: 0 14px 40px rgba(15, 23, 42, 0.35);
+      }
+
+      .display {
+        width: 100%;
+        height: 88px;
+        border: 0;
+        border-radius: 14px;
+        background: #111827;
+        color: #f8fafc;
+        font-size: 2rem;
+        text-align: right;
+        padding: 0 14px;
+        box-sizing: border-box;
+        margin-bottom: 12px;
+      }
+
+      .keys {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      button {
+        border: 0;
+        border-radius: 12px;
+        height: 56px;
+        font-size: 1.2rem;
+        font-weight: 600;
+        cursor: pointer;
+        background: #1f2937;
+        color: #f8fafc;
+      }
+
+      button:hover {
+        filter: brightness(1.15);
+      }
+
+      button:active {
+        transform: translateY(1px);
+      }
+
+      .operator {
+        background: #1d4ed8;
+      }
+
+      .utility {
+        background: #334155;
+      }
+
+      .equals {
+        background: #ea580c;
+      }
+
+      .zero {
+        grid-column: span 2;
+      }
+
+      .hint {
+        color: #bfdbfe;
+        font-size: 0.85rem;
+        text-align: center;
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="calculator" aria-label="计算器">
+      <input id="display" class="display" value="0" readonly aria-live="polite" />
+      <div class="keys">
+        <button class="utility" data-action="clear">C</button>
+        <button class="utility" data-action="backspace">⌫</button>
+        <button class="operator" data-operator="/">÷</button>
+        <button class="operator" data-operator="*">×</button>
+
+        <button data-digit="7">7</button>
+        <button data-digit="8">8</button>
+        <button data-digit="9">9</button>
+        <button class="operator" data-operator="-">-</button>
+
+        <button data-digit="4">4</button>
+        <button data-digit="5">5</button>
+        <button data-digit="6">6</button>
+        <button class="operator" data-operator="+">+</button>
+
+        <button data-digit="1">1</button>
+        <button data-digit="2">2</button>
+        <button data-digit="3">3</button>
+        <button class="equals" data-action="equals">=</button>
+
+        <button class="zero" data-digit="0">0</button>
+        <button data-digit=".">.</button>
+      </div>
+      <p class="hint">支持鼠标点击与键盘输入（Enter 计算，Backspace 删除）</p>
+    </main>
+
+    <script>
+      const display = document.getElementById("display");
+
+      let current = "0";
+      let previous = null;
+      let operator = null;
+      let waitingNext = false;
+      let errored = false;
+
+      function render(value) {
+        display.value = value;
+      }
+
+      function clearAll() {
+        current = "0";
+        previous = null;
+        operator = null;
+        waitingNext = false;
+        errored = false;
+        render(current);
+      }
+
+      function inputDigit(digit) {
+        if (errored) {
+          clearAll();
+        }
+
+        if (waitingNext) {
+          current = digit === "." ? "0." : digit;
+          waitingNext = false;
+          render(current);
+          return;
+        }
+
+        if (digit === ".") {
+          if (!current.includes(".")) {
+            current += ".";
+          }
+        } else if (current === "0") {
+          current = digit;
+        } else {
+          current += digit;
+        }
+
+        render(current);
+      }
+
+      function backspace() {
+        if (errored) {
+          clearAll();
+          return;
+        }
+
+        if (waitingNext) {
+          return;
+        }
+
+        if (current.length <= 1 || (current.length === 2 && current.startsWith("-"))) {
+          current = "0";
+        } else {
+          current = current.slice(0, -1);
+        }
+
+        render(current);
+      }
+
+      function calculate(a, b, op) {
+        switch (op) {
+          case "+":
+            return a + b;
+          case "-":
+            return a - b;
+          case "*":
+            return a * b;
+          case "/":
+            if (b === 0) {
+              return null;
+            }
+            return a / b;
+          default:
+            return b;
+        }
+      }
+
+      function chooseOperator(nextOperator) {
+        if (errored) {
+          clearAll();
+        }
+
+        const inputValue = Number(current);
+
+        if (previous === null) {
+          previous = inputValue;
+        } else if (!waitingNext) {
+          const result = calculate(previous, inputValue, operator);
+          if (result === null) {
+            render("Error");
+            errored = true;
+            return;
+          }
+          previous = result;
+          current = String(Number(result.toFixed(12)));
+          render(current);
+        }
+
+        operator = nextOperator;
+        waitingNext = true;
+      }
+
+      function applyEquals() {
+        if (operator === null || waitingNext || errored) {
+          return;
+        }
+
+        const result = calculate(previous, Number(current), operator);
+        if (result === null) {
+          render("Error");
+          errored = true;
+          return;
+        }
+
+        current = String(Number(result.toFixed(12)));
+        render(current);
+
+        previous = null;
+        operator = null;
+        waitingNext = true;
+      }
+
+      document.querySelector(".keys").addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLButtonElement)) {
+          return;
+        }
+
+        const digit = target.dataset.digit;
+        const op = target.dataset.operator;
+        const action = target.dataset.action;
+
+        if (digit !== undefined) {
+          inputDigit(digit);
+          return;
+        }
+
+        if (op !== undefined) {
+          chooseOperator(op);
+          return;
+        }
+
+        if (action === "clear") {
+          clearAll();
+          return;
+        }
+
+        if (action === "backspace") {
+          backspace();
+          return;
+        }
+
+        if (action === "equals") {
+          applyEquals();
+        }
+      });
+
+      document.addEventListener("keydown", (event) => {
+        const key = event.key;
+
+        if (/^[0-9]$/.test(key)) {
+          inputDigit(key);
+          return;
+        }
+
+        if (key === ".") {
+          inputDigit(".");
+          return;
+        }
+
+        if (["+", "-", "*", "/"].includes(key)) {
+          chooseOperator(key);
+          return;
+        }
+
+        if (key === "Enter" || key === "=") {
+          event.preventDefault();
+          applyEquals();
+          return;
+        }
+
+        if (key === "Backspace") {
+          event.preventDefault();
+          backspace();
+          return;
+        }
+
+        if (key === "Escape" || key.toLowerCase() === "c") {
+          clearAll();
+        }
+      });
+    </script>
+  </body>
+</html>
